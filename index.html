@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AM Planner</title>
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="icon" href="data:,">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root{--card:#ffffff;--muted:#f1f5f9;--text:#0f172a;--sub:#64748b;--ring:#e2e8f0;--accent:#0b1220}
+    body{background:#f8fafc;color:var(--text)}
+    .btn{padding:.55rem .9rem;border-radius:.55rem;border:1px solid var(--ring);background:#0b1220;color:#fff}
+    .btn.secondary{background:#fff;color:var(--text)}
+    .btn.danger{background:#ef4444;border-color:#ef4444;color:#fff}
+    .card{background:var(--card);border:1px solid var(--ring);border-radius:1rem;box-shadow:0 1px 2px rgba(2,6,23,.05)}
+    .input, .select, .textarea{border:1px solid var(--ring);border-radius:.6rem;padding:.6rem .7rem;background:#fff;width:100%}
+    .calendar-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:.75rem}
+    .weekday{font-size:.8rem;color:var(--sub);text-align:center;margin-bottom:.25rem}
+    .day{min-height:110px;border:1px solid var(--ring);border-radius:.9rem;padding:.6rem;background:#fff;display:flex;flex-direction:column}
+    .day .d{font-size:.85rem;color:#334155;margin-bottom:.2rem}
+    .chip{display:inline-block;padding:.15rem .45rem;border-radius:.45rem;font-size:.72rem;background:#eef2ff}
+    .chip.red{background:#fecaca}
+    .chip.green{background:#d1fae5}
+    .chip.yellow{background:#fef3c7}
+    .chip.blue{background:#dbeafe}
+    .chip.slate{background:#e2e8f0}
+    .tag{font-size:.72rem;padding:.15rem .4rem;border-radius:.3rem;background:#f1f5f9}
+    .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:50}
+    .modal{background:white;border-radius:.75rem;max-width:760px;width:94%;padding:1rem}
+    .kbd{border:1px solid #cbd5e1;border-bottom-width:2px;padding:0 .35rem;border-radius:.35rem;background:#f8fafc}
+    .refresh-btn {
+      width: 44px;
+      height: 44px;
+      border: 2px solid #000;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #fff;
+      cursor: pointer;
+      box-sizing: border-box;
+      padding: 0;
+    }
+    .refresh-btn svg {
+      width: 24px;
+      height: 24px;
+      stroke-width: 2.5;
+      stroke: #000;
+      display: block;
+    }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.9.3/html2pdf.bundle.min.js"></script>
+</head>
+<body>
+  <div class="max-w-7xl mx-auto p-4 md:p-6">
+    <!-- Top bar -->
+    <div class="flex items-center justify-between gap-3 mb-4">
+      <div>
+        <h1 class="text-3xl font-bold">AM Planner</h1>
+        <div class="text-sm text-slate-500" id="whoLine">No AM/Emp set via URL.</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btnExport" class="btn">Download</button>
+        <button id="btnClear" class="btn danger">Clear Data</button>
+      </div>
+    </div>
+
+    <!-- Main Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- Left: Add Task -->
+      <div class="card p-5">
+        <h2 class="text-xl font-semibold mb-3">Add Task</h2>
+
+        <form id="taskForm" class="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+          <div class="md:col-span-2">
+            <label class="block text-sm text-slate-600 mb-1">AM</label>
+            <select id="amSelect" class="select"></select>
+          </div>
+
+          <div>
+            <label class="block text-sm text-slate-600 mb-1">Café (Store Name)</label>
+            <select id="storeSelect" class="select"></select>
+          </div>
+
+          <div>
+            <label class="block text-sm text-slate-600 mb-1">Store ID</label>
+            <input id="storeIdShown" class="input" placeholder="e.g., S018" disabled />
+          </div>
+
+          <div>
+            <label class="block text-sm text-slate-600 mb-1">Date</label>
+            <input id="date" type="date" class="input" />
+          </div>
+
+          <div>
+            <label class="block text-sm text-slate-600 mb-1">Task</label>
+            <select id="taskSelect" class="select"></select>
+          </div>
+
+          <div class="md:col-span-2">
+            <label class="block text-sm text-slate-600 mb-1">Notes (optional)</label>
+            <input id="notes" class="input" placeholder="Short note" />
+          </div>
+
+          <div>
+            <label class="block text-sm text-slate-600 mb-1">Color (optional)</label>
+            <select id="color" class="select">
+              <option value="red">Red</option>
+              <option value="green">Green</option>
+              <option value="yellow">Yellow</option>
+              <option value="blue">Blue</option>
+            </select>
+          </div>
+
+          <div class="md:col-span-2">
+            <button class="btn w-full" type="submit">Add</button>
+          </div>
+        </form>
+        <p class="text-xs text-slate-500 mt-3">Press <span class="kbd">/</span> to jump to search on the right.</p>
+      </div>
+
+      <!-- Right: Calendar -->
+      <div class="card p-5">
+        <div class="flex items-end md:items-center gap-3 flex-col md:flex-row mb-3">
+          <h2 class="text-xl font-semibold mr-auto">Calendar</h2>
+          <div class="flex items-center gap-2">
+            <select id="year" class="select w-[6.5rem]"></select>
+            <select id="month" class="select w-[6.5rem]"></select>
+          </div>
+          <input id="search" placeholder="Search (store/task)" class="input w-full md:w-72" />
+          <button id="btnRefresh" class="refresh-btn" title="Refresh">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <polyline points="21 3 21 9 15 9"></polyline>
+            </svg>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-7 gap-3 mb-2">
+          <div class="weekday">Mon</div><div class="weekday">Tue</div><div class="weekday">Wed</div>
+          <div class="weekday">Thu</div><div class="weekday">Fri</div><div class="weekday">Sat</div><div class="weekday">Sun</div>
+        </div>
+        <div id="calendar" class="calendar-grid"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ===== Utilities ===== */
+const $ = (s) => document.querySelector(s);
+const fmt = (d) => new Date(d).toISOString().slice(0,10);
+function getParams(){
+  const u = new URL(location.href);
+  return { am: u.searchParams.get('am') || '', emp: u.searchParams.get('emp') || '' };
+}
+function save(key,val){ localStorage.setItem(key, JSON.stringify(val)); }
+function load(key,def){ try{ return JSON.parse(localStorage.getItem(key)) ?? def; }catch{ return def; } }
+
+/* ===== Defaults (already swapped earlier; keep here for safety) ===== */
+const defaultAMs = [
+  {"name":"Abhishek Vilas Satardekar","emp":"h3386"},
+  {"name":"Ajay  Hatimuria","emp":"h546"},
+  {"name":"Ajay Omnath Tiwari","emp":"h1815"},
+  {"name":"Amar  Debnath","emp":"h535"},
+  {"name":"Anil  Rawat","emp":"h2262"},
+  {"name":"Gorijala  Umakanth","emp":"h3270"},
+  {"name":"Himanshu  Chaudhary","emp":"h955"},
+  {"name":"Jagruti Narendra Bhanushali","emp":"h2155"},
+  {"name":"Karthick  G","emp":"h3362"},
+  {"name":"Kiran Kumar KN","emp":"h2601"},
+  {"name":"Shailesh Ramhari Sahu","emp":"h2908"},
+  {"name":"Suresh  A","emp":"h1355"},
+  {"name":"Vishal Vishwanath Khatakalle","emp":"h3184"},
+  {"name":"Vishu  Kumar","emp":"h1766"},
+  {"name":"Vruchika Prathamesh Nanavare","emp":"h1575"},
+  {"name":"Nandish","emp":"H833"}
+];
+const defaultStores = [
+  {"name":"Koramangala 1","id":"S001"},{"name":"CMH Indiranagar","id":"S002"},{"name":"HSR Layout 1","id":"S003"},
+  {"name":"Sadashivnagar","id":"S004"},{"name":"Whitefield","id":"S005"},{"name":"Airport Road","id":"S006"},
+  {"name":"UB City","id":"S007"},{"name":"Bellandur","id":"S008"},{"name":"12th Main Indiranagar","id":"S009"},
+  {"name":"Cunningham Road","id":"S011"},{"name":"Malleshwaram","id":"S012"},{"name":"Church Street","id":"S014"},
+  {"name":"JP Nagar","id":"S015"},{"name":"Jayanagar","id":"S016"},{"name":"Sarjapur","id":"S017"},
+  {"name":"HSR Layout 2","id":"S018"},{"name":"Phoenix","id":"S019"},{"name":"BEL Road","id":"S020"},
+  {"name":"Coonoor","id":"S021"},{"name":"ECO World","id":"S022"},{"name":"Kammanahalli","id":"S023"},
+  {"name":"Deer Park","id":"S024"},{"name":"Platina","id":"S025"},{"name":"GK 2","id":"S026"},
+  {"name":"Defence Colony","id":"S027"},{"name":"Saket","id":"S028"},{"name":"Frazer Town","id":"S030"},
+  {"name":"Lavelle Road","id":"S031"},{"name":"Brookefield","id":"S032"},{"name":"Banashankari","id":"S033"},
+  {"name":"Karthik Nagar","id":"S034"},{"name":"GK 1","id":"S035"},{"name":"Punjabi Bagh","id":"S036"},
+  {"name":"Khan Market","id":"S037"},{"name":"Vatika Business Park","id":"S038"},{"name":"Sector 07","id":"S039"},
+  {"name":"Ambience Mall, Vasant Kunj","id":"S040"},{"name":"Netaji Subhash Place","id":"S041"},{"name":"Sector 35","id":"S042"},
+  {"name":"Kemps Corner","id":"S043"},{"name":"Lokhandwala","id":"S044"},{"name":"Mahim","id":"S045"},
+  {"name":"R City, Ghatkopar","id":"S047"},{"name":"Kalyani Nagar","id":"S048"},{"name":"Connaught Place","id":"S049"},
+  {"name":"Airport Outside","id":"S050"},{"name":"Sakra Hospital","id":"S051"},{"name":"Varthur","id":"S053"},
+  {"name":"Kalkaji","id":"S055"},{"name":"Mall of India","id":"S056"},{"name":"Versova","id":"S057"},
+  {"name":"Wanowrie","id":"S058"},{"name":"Koregaon Park","id":"S059"},{"name":"Kothrud","id":"S060"},
+  {"name":"Juhu","id":"S061"},{"name":"Panchkula","id":"S062"},{"name":"BTM Layout 1","id":"S063"},
+  {"name":"Manipal Hospital","id":"S065"},{"name":"Khajaguda","id":"S066"},{"name":"Kanakpura Road","id":"S067"},
+  {"name":"Koramangala 2","id":"S068"},{"name":"BTM Layout 2","id":"S069"},{"name":"Sahakar Nagar","id":"S070"},
+  {"name":"Kailash Colony","id":"S072"},{"name":"Golf Course","id":"S073"},{"name":"Phoenix Market City","id":"S074"},
+  {"name":"Runwal","id":"S075"},{"name":"Borivali Emerald","id":"S076"},{"name":"Sea Castle","id":"S077"},
+  {"name":"Cuff Parade","id":"S078"},{"name":"Balewadi High Street","id":"S080"},{"name":"Sainikpuri","id":"S081"},
+  {"name":"Salarpuria Sattva","id":"S082"},{"name":"Kondapur","id":"S083"},{"name":"Banjarahills","id":"S084"},
+  {"name":"Platina Gachibowli","id":"S085"},{"name":"Inorbit Mall","id":"S086"},{"name":"BKC Equinox","id":"S087"},
+  {"name":"Kandivali Thakur Village","id":"S088"},{"name":"Viviana Mall","id":"S089"},{"name":"Goregaon Oberoi Mall","id":"S090"},
+  {"name":"Nexus Whitefield","id":"S091"},{"name":"Manyata Tech Park","id":"S092"},{"name":"Falcon City","id":"S094"},
+  {"name":"JP Nagar Brigade Millennium","id":"S095"},{"name":"Mahavir Nagar","id":"S096"},{"name":"Chembur","id":"S097"},
+  {"name":"Sushant Lok","id":"S099"},{"name":"AIPL Business Club","id":"S100"},{"name":"Sector 63","id":"S101"},
+  {"name":"Fortis","id":"S102"},{"name":"Thane, The Walk","id":"S103"},{"name":"Wakad","id":"S104"},
+  {"name":"Platina, BKC","id":"S105"},{"name":"Andheri, Chakala","id":"S106"},{"name":"Vile Parle","id":"S107"},
+  {"name":"Hyderabad Airport Inside","id":"S108"},{"name":"FC Road","id":"S109"},{"name":"Mall of Asia","id":"S110"},
+  {"name":"CBD Belapur","id":"S111"},{"name":"Spectrum Mall","id":"S112"},{"name":"Hauz Khas","id":"S113"},
+  {"name":"Gate 39 T1 Airport","id":"S114"},{"name":"Deloitte Bangalore","id":"S115"},{"name":"Crossword, Santacruz","id":"S116"},
+  {"name":"Marol Andheri East","id":"S117"},{"name":"Inorbit Mall Vashi","id":"S118"},{"name":"Devaraj Urs Rd-Mysuru","id":"S119"},
+  {"name":"Janakpuri","id":"S120"},{"name":"DLF Avenue Mall - Saket","id":"S121"},{"name":"Jubilee Walk Mohali","id":"S122"},
+  {"name":"Phoenix Palladium Chennai","id":"S123"},{"name":"Vijayanagar","id":"S125"},{"name":"Pacific Mall - Tagore Garden","id":"S126"},
+  {"name":"Seawoods Navi Mumbai","id":"S127"},{"name":"Bibwewadi","id":"S128"},{"name":"Basant Lok","id":"S129"},
+  {"name":"Pimple Saudagar Hill Crest","id":"S130"},{"name":"Brigade Utopia","id":"S131"},{"name":"Ekta Tripolis Goregoan","id":"S132"},
+  {"name":"Fiza by Nexus Mall","id":"S133"},{"name":"Nexus Westend Mall","id":"S134"},{"name":"Worli Athithi","id":"S135"},
+  {"name":"Pimple Nilakh Water Square","id":"S136"},{"name":"Palm Beach Vashi","id":"S137"},{"name":"Damodar Villa Santacruz","id":"S138"},
+  {"name":"Balmatta","id":"S139"},{"name":"Harlur Road","id":"S140"},{"name":"Paschim Vihar","id":"S141"},
+  {"name":"Green Park","id":"S142"},{"name":"Kilpauk","id":"S143"},{"name":"Express Avenue Mall","id":"S144"},
+  {"name":"Adyar","id":"S145"},{"name":"Rajajinagar","id":"S146"},{"name":"Pune Mumbai Expressway","id":"S147"},
+  {"name":"Vensej Mall","id":"S148"},{"name":"HSR 5th Main","id":"S149"},{"name":"Airia Mall","id":"S150"},
+  {"name":"Kalidasa Road Mysore","id":"S152"},{"name":"Lajpat Nagar","id":"S153"},{"name":"DME 63 LHS","id":"S154"},
+  {"name":"DME 69 RHS","id":"S155"},{"name":"Akshay Nagar","id":"S156"},{"name":"Kathipara Urban Square","id":"S157"},
+  {"name":"Prestige Tech Park Electra","id":"S158"},{"name":"The Sqaure - Raj Etternia Kudlu","id":"S159"},
+  {"name":"Nexus Seawoods Grand Central Mall","id":"S161"},{"name":"Deloitte - Mumbai","id":"S162"},
+  {"name":"Phoenix Market City - Mumbai","id":"S163"},{"name":"Nirvana Courtyard","id":"S164"},{"name":"Oberoi Sky City Mall","id":"S165"},
+  {"name":"Central Market- Sector 120","id":"S166"},{"name":"Advant Noida","id":"S167"},{"name":"Himayat Nagar","id":"S169"},
+  {"name":"Pokhran Road","id":"S170"},{"name":"Omaxe World Street","id":"S171"},{"name":"Rohini Sec 14","id":"S173"},
+  {"name":"Vasant Kunj","id":"S174"},{"name":"Madeenaguda","id":"S175"},{"name":"Nariman Point","id":"S177"},
+  {"name":"Besant Nagar","id":"S178"},{"name":"Deloitte Thane","id":"S180"},{"name":"Prestige TechnoStar","id":"S184"},
+  {"name":"Capital Cyberscape","id":"S176"},{"name":"Sparsh Hospital- RR Nagar","id":"S191"},{"name":"EcoWorld 4AB","id":"S190"},
+  {"name":"Panchpakhadi-Thane","id":"S168"},{"name":"Faridabad Sec 14","id":"S172"},{"name":"Bhutani City Centre Noida","id":"S192"},
+  {"name":"NXT Whitefield","id":"S189"},{"name":"Online","id":"S000"}
+];
+const defaultTasks = [
+  "Admin","Tactic","Recruiting/Hiring/ Interviews for development",
+  "Shoulder to Shoulder Visit | Followup",
+  "Critical Stores Shoulder to Shoulder Visit | Followup",
+  "AM Operations Excellence Visit","Weekly Offs","Leave"
+];
+
+/* ===== Persisted Lists ===== */
+const LS_AMS = 'amPlanner:ams';
+const LS_STORES = 'amPlanner:stores';
+const LS_TASKS = 'amPlanner:tasks';
+const LS_DATA_PREFIX = 'amPlanner:data:'; // + EmpID
+
+function ensureLists(){
+  if(!localStorage.getItem(LS_AMS)) save(LS_AMS, defaultAMs);
+  if(!localStorage.getItem(LS_STORES)) save(LS_STORES, defaultStores);
+  if(!localStorage.getItem(LS_TASKS)) save(LS_TASKS, defaultTasks);
+}
+ensureLists();
+
+let AMS = load(LS_AMS, defaultAMs);
+let STORES = load(LS_STORES, defaultStores);
+let TASKS = load(LS_TASKS, defaultTasks);
+
+const amSelect = $("#amSelect");
+const storeSelect = $("#storeSelect");
+const taskSelect = $("#taskSelect");
+const storeIdShown = $("#storeIdShown");
+const whoLine = $("#whoLine");
+const {am:paramAM, emp:paramEmp} = getParams();
+let selectedEmp = paramEmp || (AMS[0]?.emp ?? "");
+
+/* Populate dropdowns */
+function fillAMs(){
+  amSelect.innerHTML = "";
+  AMS.forEach((a, idx) => {
+    const opt = document.createElement('option');
+    opt.value = a.emp;
+    opt.textContent = `${a.name} (${a.emp})`;
+    if(paramEmp && a.emp === paramEmp) opt.selected = true;
+    if(!paramEmp && idx===0) opt.selected = true;
+    amSelect.appendChild(opt);
+  });
+}
+function fillStores(){
+  storeSelect.innerHTML = "";
+  STORES.forEach((s, idx) => {
+    const opt = document.createElement('option');
+    opt.value = s.id;
+    opt.textContent = `${s.name}`;
+    if(idx===0) opt.selected = true;
+    storeSelect.appendChild(opt);
+  });
+  storeIdShown.value = storeSelect.value || "";
+}
+function fillTasks(){
+  taskSelect.innerHTML = "";
+  TASKS.forEach((t, idx) => {
+    const opt = document.createElement('option');
+    opt.value = t;
+    opt.textContent = t;
+    if(idx===0) opt.selected = true;
+    taskSelect.appendChild(opt);
+  });
+}
+
+fillAMs(); fillStores(); fillTasks();
+
+/* Identity line */
+function updateWho(){
+  selectedEmp = amSelect.value;
+  const am = AMS.find(x=>x.emp===selectedEmp) || {name:"—", emp:"—"};
+  whoLine.textContent = `Signed in as: ${am.name} (${am.emp})`;
+}
+if(paramAM){
+  const match = AMS.find(x=>x.name.toLowerCase()===paramAM.toLowerCase());
+  if(match){ selectedEmp = match.emp; }
+}
+if(paramEmp){
+  const match = AMS.find(x=>x.emp===paramEmp);
+  if(match){ /* ok */ }
+}
+updateWho();
+
+amSelect.addEventListener('change', updateWho);
+storeSelect.addEventListener('change', ()=> storeIdShown.value = storeSelect.value);
+
+/* ===== Data layer ===== */
+function keyForEmp(emp){ return LS_DATA_PREFIX + (emp || 'unknown'); }
+function readData(){ return load(keyForEmp(selectedEmp), []); }
+function writeData(arr){ save(keyForEmp(selectedEmp), arr); }
+
+/* ===== Calendar ===== */
+const yearEl = $("#year");
+const monthEl = $("#month");
+const searchEl = $("#search");
+const cal = $("#calendar");
+const today = new Date();
+
+(function fillYearMonth(){
+  const thisYear = today.getFullYear();
+  for(let y=thisYear-1; y<=thisYear+2; y++){
+    const opt = document.createElement('option');
+    opt.value = y; opt.textContent = y;
+    if(y===thisYear) opt.selected = true;
+    yearEl.appendChild(opt);
+  }
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  months.forEach((m, i)=>{
+    const opt = document.createElement('option');
+    opt.value = i; opt.textContent = m;
+    if(i===today.getMonth()) opt.selected = true;
+    monthEl.appendChild(opt);
+  });
+})();
+
+function render(){
+  const y = parseInt(yearEl.value,10);
+  const m = parseInt(monthEl.value,10);
+  const needle = (searchEl.value || "").toLowerCase();
+
+  // Calendar grid
+  cal.innerHTML = "";
+  const first = new Date(y, m, 1);
+  const startDay = (first.getDay() + 6) % 7; // Monday start
+  const daysInMonth = new Date(y, m+1, 0).getDate();
+
+  for(let i=0;i<startDay;i++){
+    const d = document.createElement('div');
+    d.className = "day opacity-30";
+    cal.appendChild(d);
+  }
+
+  const data = readData();
+  for(let day=1; day<=daysInMonth; day++){
+    const cell = document.createElement('div');
+    cell.className = "day";
+    const dateStr = fmt(new Date(y, m, day));
+    const head = document.createElement('div');
+    head.className = "d";
+    head.textContent = String(day);
+    cell.appendChild(head);
+
+    const items = data.filter(e => e.date === dateStr);
+    items.forEach(e => {
+      const txt = `${e.storeName} • ${e.task}`.toLowerCase();
+      if(needle && !txt.includes(needle)) return;
+      const chip = document.createElement('div');
+      chip.className = `chip ${e.color||'slate'} mt-1`;
+      chip.textContent = `${e.storeName} • ${e.task}`;
+      cell.appendChild(chip);
+    });
+
+    cal.appendChild(cell);
+  }
+}
+
+$("#btnRefresh").addEventListener('click', render);
+searchEl.addEventListener('input', render);
+
+/* Keyboard: / focuses search */
+window.addEventListener('keydown', (e)=>{
+  if(e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA'){
+    e.preventDefault(); searchEl.focus();
+  }
+});
+
+/* ===== Form submit ===== */
+$("#taskForm").addEventListener('submit', (e)=>{
+  e.preventDefault();
+  const amEmp = amSelect.value;
+  const am = AMS.find(x=>x.emp===amEmp) || {name:"", emp:amEmp};
+  const storeId = storeSelect.value;
+  const store = STORES.find(s=>s.id===storeId) || {name:"", id:storeId};
+  const entry = {
+    am: am.name,
+    emp: am.emp,
+    cafe: store.name,
+    storeName: store.name,
+    storeId: store.id,
+    date: $("#date").value || fmt(new Date()),
+    task: taskSelect.value,
+    notes: $("#notes").value.trim(),
+    color: $("#color").value
+  };
+  const arr = readData(); arr.push(entry); writeData(arr);
+  $("#notes").value = "";
+  render();
+});
+
+/* ===== Export / Clear / URL help ===== */
+$("#btnExport").addEventListener('click', async ()=>{
+  // Build export wrapper: left = cloned calendar card, right = generated table of entries for the selected month
+  const calCard = document.querySelector('#calendar').closest('.card');
+  const calClone = calCard.cloneNode(true);
+
+  // Generate the table for entries in the selected month
+  const year = parseInt(yearEl.value,10);
+  const monthIdx = parseInt(monthEl.value,10);
+  const am = AMS.find(x=>x.emp===selectedEmp) || {name:'AM', emp:selectedEmp};
+
+  const data = readData().filter(e => {
+    const d = new Date(e.date);
+    return d.getFullYear() === year && d.getMonth() === monthIdx;
+  }).sort((a,b)=> new Date(a.date) - new Date(b.date));
+
+  const table = document.createElement('table');
+  table.style.width = '100%';
+  table.style.borderCollapse = 'collapse';
+  table.style.fontSize = '11px';
+
+  const thead = document.createElement('thead');
+  const hdr = document.createElement('tr');
+  ['Date','Location','Task'].forEach(h=>{
+    const th = document.createElement('th');
+    th.textContent = h;
+    th.style.border = '1px solid #000';
+    th.style.padding = '6px 8px';
+    th.style.background = '#5b2e83';
+    th.style.color = '#fff';
+    th.style.textAlign = 'left';
+    hdr.appendChild(th);
+  });
+  thead.appendChild(hdr);
+  table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  data.forEach(row=>{
+    const tr = document.createElement('tr');
+    [row.date, row.storeName || row.cafe || '', row.task || ''].forEach((cellText,i)=>{
+      const td = document.createElement('td');
+      // format date as dd/mm/yyyy
+      if(i===0){
+        const d = new Date(cellText);
+        const dd = String(d.getDate()).padStart(2,'0');
+        const mm = String(d.getMonth()+1).padStart(2,'0');
+        const yyyy = d.getFullYear();
+        td.textContent = `${dd}/${mm}/${yyyy}`;
+      } else td.textContent = cellText;
+      td.style.border = '1px solid #000';
+      td.style.padding = '6px 8px';
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+
+  // Wrapper for side-by-side layout
+  const wrapper = document.createElement('div');
+  wrapper.style.display = 'flex';
+  wrapper.style.gap = '12px';
+  wrapper.style.alignItems = 'flex-start';
+  wrapper.style.padding = '10px';
+  wrapper.style.fontFamily = 'Inter, Arial, sans-serif';
+
+  // Left column: add a small header (Year / Month / AM) and the calendar clone
+  const left = document.createElement('div');
+  left.style.flex = '1 1 50%';
+  left.style.maxWidth = '50%';
+  const leftHeader = document.createElement('div');
+  leftHeader.style.textAlign = 'center';
+  leftHeader.style.marginBottom = '8px';
+  leftHeader.innerHTML = `<div style="font-size:14px;font-weight:700">Year</div><div style="font-size:18px;font-weight:800">${year}</div><div style="margin-top:6px;font-size:13px">${monthEl.options[monthEl.selectedIndex].text}</div><div style="margin-top:6px;font-size:12px">AM: ${am.name}</div>`;
+  left.appendChild(leftHeader);
+
+  // Ensure calendar clone shows only the visual calendar (remove controls and search)
+  const calControls = calClone.querySelector('.flex.items-end');
+  if(calControls) calControls.remove();
+  left.appendChild(calClone.querySelector('#calendar')?.cloneNode(true) || calClone);
+
+  // Right column: header + table
+  const right = document.createElement('div');
+  right.style.flex = '1 1 50%';
+  right.style.maxWidth = '50%';
+  right.appendChild(table);
+
+  wrapper.appendChild(left);
+  wrapper.appendChild(right);
+
+  // Temporarily append to body for html2pdf to capture styles
+  wrapper.id = 'exportAreaTemp';
+  document.body.appendChild(wrapper);
+
+  const opt = {
+    margin: 10,
+    filename: `planner_${(am.name||'AM').replace(/\s+/g,'_')}_${monthEl.options[monthEl.selectedIndex].text}_${year}.pdf`,
+    image: { type: 'jpeg', quality: 0.98 },
+    html2canvas: { scale: 2, useCORS: true },
+    jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
+  };
+
+  try{
+    await html2pdf().set(opt).from(wrapper).save();
+  }catch(err){
+    alert('PDF export failed: '+err);
+  }
+
+  // cleanup
+  wrapper.remove();
+});
+$("#btnClear").addEventListener('click', ()=>{
+  if(!confirm('This clears only the entries for the selected AM. Continue?')) return;
+  writeData([]); render();
+});
+
+/* ===== Manage Lists Modal ===== */
+const modalBg = $("#modalBg");
+$("#btnManageLists").addEventListener('click', ()=>{
+  $("#amListEdit").value = AMS.map(a=>`${a.name} | ${a.emp}`).join('\n');
+  $("#storeListEdit").value = STORES.map(s=>`${s.name} | ${s.id}`).join('\n');
+  $("#taskListEdit").value = TASKS.join('\n');
+  modalBg.style.display = "flex";
+});
+$("#btnCloseModal").addEventListener('click', ()=> modalBg.style.display="none");
+$("#btnSaveLists").addEventListener('click', ()=>{
+  const amLines = $("#amListEdit").value.split('\n').map(l=>l.trim()).filter(Boolean);
+  const stLines = $("#storeListEdit").value.split('\n').map(l=>l.trim()).filter(Boolean);
+  const tkLines = $("#taskListEdit").value.split('\n').map(l=>l.trim()).filter(Boolean);
+  AMS = amLines.map(line=>{
+    const [name, emp] = line.split('|').map(s=>s.trim());
+    return {name, emp};
+  }).filter(x=>x.name && x.emp);
+  STORES = stLines.map(line=>{
+    const [name, id] = line.split('|').map(s=>s.trim());
+    return {name, id};
+  }).filter(x=>x.name && x.id);
+  TASKS = tkLines;
+
+  save(LS_AMS, AMS); save(LS_STORES, STORES); save(LS_TASKS, TASKS);
+  fillAMs(); fillStores(); fillTasks(); updateWho();
+  modalBg.style.display = "none";
+  render();
+});
+$("#btnResetLists").addEventListener('click', ()=>{
+  AMS = defaultAMs.slice(); STORES = defaultStores.slice(); TASKS = defaultTasks.slice();
+  save(LS_AMS, AMS); save(LS_STORES, STORES); save(LS_TASKS, TASKS);
+  fillAMs(); fillStores(); fillTasks(); updateWho();
+  $("#amListEdit").value = AMS.map(a=>`${a.name} | ${a.emp}`).join('\n');
+  $("#storeListEdit").value = STORES.map(s=>`${s.name} | ${s.id}`).join('\n');
+  $("#taskListEdit").value = TASKS.join('\n');
+  render();
+});
+
+/* Initial render */
+render();
+</script>
+</body>
+</html>
